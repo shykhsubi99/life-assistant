@@ -1665,7 +1665,9 @@ function App() {
                   ? 'Timer running. Stay with one thing at a time.'
                   : 'Timer running. Take a moment to recharge.'
                 : timerMode === 'focus'
-                  ? 'Focus for 25 minutes, then take a short break.'
+                  ? `Focus for ${preferences.focusMinutes} ${
+                      preferences.focusMinutes === 1 ? 'minute' : 'minutes'
+                    }, then take a short break.`
                   : timerMode === 'long-break'
                     ? 'You completed four focus sessions. Enjoy a longer break.'
                     : 'Your focus session is complete. Take a short break.'}
