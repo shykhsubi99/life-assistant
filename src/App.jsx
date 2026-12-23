@@ -10,6 +10,21 @@ const initialHabits = [
   { id: 5, name: 'Meditation', icon: '🧘' },
 ]
 
+const defaultPreferences = {
+  focusMinutes: 25,
+  breakMinutes: 5,
+  longBreakMinutes: 15,
+}
+
+const appStorageKeys = [
+  'lifeAssistantHabits',
+  'lifeAssistantCompleted',
+  'lifeAssistantTasks',
+  'lifeAssistantFocusSessions',
+  'lifeAssistantPreferences',
+  'lifeAssistantTheme',
+]
+
 const dateKey = (date) =>
   `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
 
@@ -36,6 +51,102 @@ function timestampDateKey(value) {
   if (!value) return ''
   const date = new Date(value)
   return Number.isNaN(date.getTime()) ? '' : dateKey(date)
+}
+
+function isValidDateKey(value) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
+  const [year, month, day] = value.split('-').map(Number)
+  return dateKey(new Date(year, month - 1, day)) === value
+}
+
+function isValidDateOrTimestamp(value) {
+  return typeof value === 'string' && (isValidDateKey(value) || Boolean(timestampDateKey(value)))
+}
+
+function isValidBackup(data) {
+  if (
+    !data ||
+    data.version !== 1 ||
+    !Array.isArray(data.habits) ||
+    !Array.isArray(data.tasks) ||
+    !Array.isArray(data.focusHistory) ||
+    !data.completed ||
+    typeof data.completed !== 'object' ||
+    Array.isArray(data.completed) ||
+    !['light', 'dark'].includes(data.theme) ||
+    !data.preferences ||
+    typeof data.preferences !== 'object'
+  ) {
+    return false
+  }
+
+  const validHabits = data.habits.every(
+    (habit) =>
+      habit &&
+      (typeof habit.id === 'number' || typeof habit.id === 'string') &&
+      typeof habit.name === 'string' &&
+      habit.name.trim().length > 0 &&
+      typeof habit.icon === 'string' &&
+      (habit.archived === undefined || typeof habit.archived === 'boolean') &&
+      (habit.createdAt === undefined || isValidDateOrTimestamp(habit.createdAt)) &&
+      (habit.archivedAt === undefined ||
+        habit.archivedAt === null ||
+        isValidDateOrTimestamp(habit.archivedAt))
+  )
+  const validTasks = data.tasks.every(
+    (task) =>
+      task &&
+      (typeof task.id === 'number' || typeof task.id === 'string') &&
+      typeof task.title === 'string' &&
+      typeof task.done === 'boolean' &&
+      (task.priority === undefined ||
+        ['high', 'medium', 'low'].includes(task.priority)) &&
+      (task.dueDate === undefined ||
+        task.dueDate === '' ||
+        Boolean(taskDueDateKey(task.dueDate))) &&
+      (task.createdAt === undefined ||
+        task.createdAt === null ||
+        isValidDateOrTimestamp(task.createdAt)) &&
+      (task.completedAt === undefined ||
+        task.completedAt === null ||
+        isValidDateOrTimestamp(task.completedAt))
+  )
+  const validCompletions = Object.entries(data.completed).every(
+    ([key, ids]) =>
+      isValidDateKey(key) &&
+      Array.isArray(ids) &&
+      ids.every((id) => typeof id === 'number' || typeof id === 'string')
+  )
+  const validFocusHistory = data.focusHistory.every(
+    (session) =>
+      session &&
+      (typeof session.id === 'number' || typeof session.id === 'string') &&
+      isValidDateOrTimestamp(session.completedAt) &&
+      Number.isFinite(session.durationMinutes) &&
+      session.durationMinutes > 0 &&
+      (session.sessionNumber === undefined ||
+        (Number.isInteger(session.sessionNumber) && session.sessionNumber > 0))
+  )
+  const validPreferences = ['focusMinutes', 'breakMinutes'].every(
+    (key) =>
+      Number.isInteger(data.preferences[key]) &&
+      data.preferences[key] >= 1 &&
+      data.preferences[key] <= 120
+  )
+  const validLongBreak =
+    data.preferences.longBreakMinutes === undefined ||
+    (Number.isInteger(data.preferences.longBreakMinutes) &&
+      data.preferences.longBreakMinutes >= 1 &&
+      data.preferences.longBreakMinutes <= 120)
+
+  return (
+    validHabits &&
+    validTasks &&
+    validCompletions &&
+    validFocusHistory &&
+    validPreferences &&
+    validLongBreak
+  )
 }
 
 function groupReportDates(dates, granularity) {
@@ -698,8 +809,10 @@ function App() {
       const link = document.createElement('a')
       link.href = url
       link.download = `life-assistant-${dateKey(now)}.json`
+      document.body.appendChild(link)
       link.click()
-      URL.revokeObjectURL(url)
+      link.remove()
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000)
       setSettingsMessage('Your data export has been downloaded.')
     } catch (error) {
       setSettingsMessage(`Export failed: ${error.message}`)
@@ -712,47 +825,14 @@ function App() {
 
     try {
       const data = JSON.parse(await file.text())
-      const valid =
-        data &&
-        Array.isArray(data.habits) &&
-        data.habits.every(
-          (habit) =>
-            habit &&
-            (typeof habit.id === 'number' || typeof habit.id === 'string') &&
-            typeof habit.name === 'string' &&
-            typeof habit.icon === 'string'
-        ) &&
-        Array.isArray(data.tasks) &&
-        data.tasks.every(
-          (task) =>
-            task &&
-            (typeof task.id === 'number' || typeof task.id === 'string') &&
-            typeof task.title === 'string' &&
-            typeof task.done === 'boolean'
-        ) &&
-        data.completed &&
-        typeof data.completed === 'object' &&
-        !Array.isArray(data.completed) &&
-        Object.values(data.completed).every(Array.isArray) &&
-        Array.isArray(data.focusHistory) &&
-        ['light', 'dark'].includes(data.theme) &&
-        ['focusMinutes', 'breakMinutes'].every(
-          (key) =>
-            Number.isInteger(data.preferences?.[key]) &&
-            data.preferences[key] >= 1 &&
-            data.preferences[key] <= 120
-        ) &&
-        (data.preferences?.longBreakMinutes === undefined ||
-          (Number.isInteger(data.preferences.longBreakMinutes) &&
-            data.preferences.longBreakMinutes >= 1 &&
-            data.preferences.longBreakMinutes <= 120))
-
-      if (!valid) throw new Error('This file is not a valid Life Assistant backup.')
+      if (!isValidBackup(data)) {
+        throw new Error('This file is not a valid Life Assistant backup.')
+      }
       if (!window.confirm('Replace all current Life Assistant data with this backup?')) return
 
       const importedPreferences = {
+        ...defaultPreferences,
         ...data.preferences,
-        longBreakMinutes: data.preferences.longBreakMinutes || 15,
       }
       setHabits(data.habits)
       setCompleted(data.completed)
@@ -770,6 +850,67 @@ function App() {
       setSettingsMessage(`Import failed: ${error.message}`)
     } finally {
       event.target.value = ''
+    }
+  }
+
+  function resetSettings() {
+    if (!window.confirm('Reset appearance and focus preferences to their defaults? Your tasks and habits will be kept.')) {
+      return
+    }
+
+    setTheme('light')
+    setPreferences(defaultPreferences)
+    if (!timerRunning) {
+      const minutes = getTimerMinutes(timerMode, defaultPreferences)
+      setTimerSessionMinutes(minutes)
+      setSecondsRemaining(minutes * 60)
+    }
+    setSettingsMessage('Settings reset. Your tasks, habits, and history were kept.')
+  }
+
+  function clearAllData() {
+    if (
+      !window.confirm(
+        'Clear all Life Assistant data? This removes tasks, habits, completion history, focus sessions, and preferences.'
+      )
+    ) {
+      return
+    }
+
+    try {
+      appStorageKeys.forEach((key) => localStorage.removeItem(key))
+      setHabits([])
+      setCompleted({})
+      setTasks([])
+      setFocusHistory([])
+      setPreferences(defaultPreferences)
+      setTheme('light')
+      setTimerRunning(false)
+      timerLoggedRef.current = false
+      setTimerMode('focus')
+      setTimerSessionMinutes(defaultPreferences.focusMinutes)
+      setSecondsRemaining(defaultPreferences.focusMinutes * 60)
+      setFocusNotice('')
+      setNewTask('')
+      setNewTaskPriority('medium')
+      setNewTaskDueDate('')
+      setTaskSearch('')
+      setTaskStatusFilter('all')
+      setTaskPriorityFilter('all')
+      setNewHabitName('')
+      setNewHabitIcon('✦')
+      setEditingHabitId(null)
+      setHabitView('active')
+      setHabitProgressRange('week')
+      setReportRange('week')
+      const currentDate = new Date()
+      setNow(currentDate)
+      setSelectedDate(currentDate)
+      setReportStartDate(dateKey(currentDate))
+      setReportEndDate(dateKey(currentDate))
+      setSettingsMessage('All app data has been cleared.')
+    } catch (error) {
+      setSettingsMessage(`Unable to clear app data: ${error.message}`)
     }
   }
 
@@ -1722,7 +1863,7 @@ function App() {
             </section>
             <section className="settings-section">
               <h3>Focus preferences</h3>
-              <p>Set the length of your focus and break sessions in minutes.</p>
+              <p>Set your focus, short break, and long break durations in minutes.</p>
               <div className="preference-fields">
                 <label>
                   Focus duration
@@ -1757,8 +1898,17 @@ function App() {
               </div>
             </section>
             <section className="settings-section">
+              <h3>Reset settings</h3>
+              <p>Restore the light theme and default Pomodoro durations without removing your tasks or habits.</p>
+              <div className="settings-choice-row">
+                <button className="secondary-button" onClick={resetSettings}>
+                  Reset settings to defaults
+                </button>
+              </div>
+            </section>
+            <section className="settings-section">
               <h3>Your data</h3>
-              <p>Export a backup or restore a previous Life Assistant backup.</p>
+              <p>Export a backup, restore a previous backup, or clear this app's saved data.</p>
               <div className="settings-choice-row">
                 <button className="primary-button" onClick={exportData}>Export data</button>
                 <button className="secondary-button" onClick={() => fileInputRef.current?.click()}>
@@ -1772,6 +1922,9 @@ function App() {
                   onChange={importData}
                   aria-label="Choose a Life Assistant backup file"
                 />
+                <button className="danger-button" onClick={clearAllData}>
+                  Clear all app data
+                </button>
               </div>
               {settingsMessage && <p className="settings-message" role="status">{settingsMessage}</p>}
             </section>

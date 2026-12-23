@@ -1493,6 +1493,21 @@ button {
   color: #66728a;
 }
 
+.danger-button {
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid #f0caca;
+  border-radius: 9px;
+  background: #fff3f2;
+  color: #b94f4f;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.danger-button:hover {
+  background: #ffe8e6;
+}
+
 .danger-text {
   color: #c65f5f;
 }
@@ -1949,6 +1964,15 @@ button {
   color: #e4e9f2;
 }
 
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  background: #171c2b;
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+
 :root[data-theme='dark'] .sidebar,
 :root[data-theme='dark'] .panel,
 :root[data-theme='dark'] .stat-card,
@@ -1965,6 +1989,13 @@ button {
 
 :root[data-theme='dark'] .sidebar {
   border-right-color: #323b51;
+}
+
+:root[data-theme='dark'] .sidebar-bottom,
+:root[data-theme='dark'] .selected-date-info,
+:root[data-theme='dark'] .habit-history-row,
+:root[data-theme='dark'] .productive-days {
+  border-color: #323b51;
 }
 
 :root[data-theme='dark'] .brand h2,
@@ -2009,14 +2040,25 @@ button {
 :root[data-theme='dark'] .calendar-controls button,
 :root[data-theme='dark'] .calendar-day,
 :root[data-theme='dark'] .settings-choice,
-:root[data-theme='dark'] .habit-today-toggle {
+:root[data-theme='dark'] .habit-today-toggle,
+:root[data-theme='dark'] .habit-emoji {
   border-color: #3a445b;
   background: #202638;
   color: #c5ccda;
 }
 
+:root[data-theme='dark'] .view-switch {
+  background: #202638;
+}
+
+:root[data-theme='dark'] .view-switch button.selected {
+  background: #39435d;
+  color: #e4e9f2;
+}
+
 :root[data-theme='dark'] .calendar-day.is-today,
-:root[data-theme='dark'] .settings-choice.selected {
+:root[data-theme='dark'] .settings-choice.selected,
+:root[data-theme='dark'] .habit-done {
   background: #303957;
 }
 
@@ -2039,6 +2081,44 @@ button {
 :root[data-theme='dark'] .habit-check,
 :root[data-theme='dark'] .task-check {
   border-color: #48536b;
+}
+
+:root[data-theme='dark'] .habit-done .habit-check,
+:root[data-theme='dark'] .task-done .task-check {
+  border-color: #4eb68a;
+  background: #4eb68a;
+}
+
+:root[data-theme='dark'] .task-done {
+  color: #9aa8a6;
+}
+
+:root[data-theme='dark'] .habit-today-toggle.is-complete {
+  border-color: #315746;
+  background: #20372f;
+  color: #a4dfc0;
+}
+
+:root[data-theme='dark'] .day-activity,
+:root[data-theme='dark'] .priority-low {
+  background: #20372f;
+  color: #a4dfc0;
+}
+
+:root[data-theme='dark'] .day-task-activity,
+:root[data-theme='dark'] .priority-medium {
+  background: #413522;
+  color: #f1c47f;
+}
+
+:root[data-theme='dark'] .priority-high {
+  background: #452b32;
+  color: #f0a3a0;
+}
+
+:root[data-theme='dark'] .today-label,
+:root[data-theme='dark'] .calendar-day.is-today .day-number {
+  color: #b6c3ff;
 }
 
 :root[data-theme='dark'] .calendar-date-details,
@@ -2080,6 +2160,24 @@ button {
 :root[data-theme='dark'] .habit-history-day strong,
 :root[data-theme='dark'] .habit-progress-track {
   background: #303950;
+}
+
+:root[data-theme='dark'] .danger-button {
+  border-color: #6b3b44;
+  background: #3e2930;
+  color: #f0a3a0;
+}
+
+:root[data-theme='dark'] .danger-button:hover {
+  background: #50313a;
+}
+
+:root[data-theme='dark'] .empty-state,
+:root[data-theme='dark'] .app-footer,
+:root[data-theme='dark'] .topbar-date,
+:root[data-theme='dark'] .eyebrow,
+:root[data-theme='dark'] .nav-label {
+  color: #9aa8bd;
 }
 
 :root[data-theme='dark'] .focus-notice {
