@@ -19,6 +19,70 @@ function addDays(date, amount) {
   return next
 }
 
+function getDateRange(startKey, endKey) {
+  if (!startKey || !endKey || startKey > endKey) return []
+
+  const [year, month, day] = startKey.split('-').map(Number)
+  let date = new Date(year, month - 1, day)
+  const dates = []
+  while (dateKey(date) <= endKey) {
+    dates.push(date)
+    date = addDays(date, 1)
+  }
+  return dates
+}
+
+function timestampDateKey(value) {
+  if (!value) return ''
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? '' : dateKey(date)
+}
+
+function groupReportDates(dates, granularity) {
+  const groups = new Map()
+  dates.forEach((date) => {
+    let start = date
+    let key
+    let label
+
+    if (granularity === 'week') {
+      start = addDays(date, -date.getDay())
+      key = dateKey(start)
+      label = start.toLocaleDateString('en', { month: 'short', day: 'numeric' })
+    } else if (granularity === 'month') {
+      key = `${date.getFullYear()}-${date.getMonth()}`
+      label = date.toLocaleDateString('en', { month: 'short', year: '2-digit' })
+    } else {
+      key = dateKey(date)
+      label = date.toLocaleDateString('en', { month: 'short', day: 'numeric' })
+    }
+
+    if (!groups.has(key)) groups.set(key, { key, label, dates: [] })
+    groups.get(key).dates.push(date)
+  })
+  return Array.from(groups.values())
+}
+
+function taskDueDateKey(value) {
+  if (typeof value !== 'string' || !value) return ''
+
+  const datePrefix = value.match(/^(\d{4}-\d{2}-\d{2})(?:$|T)/)?.[1]
+  if (datePrefix) {
+    const [year, month, day] = datePrefix.split('-').map(Number)
+    const date = new Date(year, month - 1, day)
+    return dateKey(date) === datePrefix ? datePrefix : ''
+  }
+
+  const parsed = new Date(value)
+  return Number.isNaN(parsed.getTime()) ? '' : dateKey(parsed)
+}
+
+function getTimerMinutes(mode, preferences) {
+  if (mode === 'long-break') return preferences.longBreakMinutes
+  if (mode === 'short-break') return preferences.breakMinutes
+  return preferences.focusMinutes
+}
+
 function getHabitStreak(habitId, completed, today) {
   let date = new Date(today)
   if (!completed[dateKey(date)]?.includes(habitId)) {
@@ -38,14 +102,14 @@ function TaskRow({ task, todayKey, onToggle, onEdit, onDelete }) {
   const [draft, setDraft] = useState({
     title: task.title,
     priority: task.priority || 'medium',
-    dueDate: task.dueDate || '',
+    dueDate: taskDueDateKey(task.dueDate),
   })
 
   function startEditing() {
     setDraft({
       title: task.title,
       priority: task.priority || 'medium',
-      dueDate: task.dueDate || '',
+      dueDate: taskDueDateKey(task.dueDate),
     })
     setIsEditing(true)
   }
@@ -59,7 +123,8 @@ function TaskRow({ task, todayKey, onToggle, onEdit, onDelete }) {
     setIsEditing(false)
   }
 
-  const isOverdue = task.dueDate && task.dueDate < todayKey && !task.done
+  const dueDateKey = taskDueDateKey(task.dueDate)
+  const isOverdue = dueDateKey && dueDateKey < todayKey && !task.done
 
   return (
     <div className={`task-row ${task.done && !isEditing ? 'task-done' : ''}`}>
@@ -120,9 +185,9 @@ function TaskRow({ task, todayKey, onToggle, onEdit, onDelete }) {
                 <span className={`priority-badge priority-${task.priority || 'medium'}`}>
                   {task.priority || 'medium'}
                 </span>
-                {task.dueDate && (
+                {dueDateKey && (
                   <span className={isOverdue ? 'task-overdue' : ''}>
-                    Due {new Date(`${task.dueDate}T00:00:00`).toLocaleDateString()}
+                    Due {new Date(`${dueDateKey}T00:00:00`).toLocaleDateString()}
                   </span>
                 )}
               </span>
@@ -209,9 +274,15 @@ function App() {
           Number.isInteger(saved.breakMinutes) && saved.breakMinutes >= 1 && saved.breakMinutes <= 120
             ? saved.breakMinutes
             : 5,
+        longBreakMinutes:
+          Number.isInteger(saved.longBreakMinutes) &&
+          saved.longBreakMinutes >= 1 &&
+          saved.longBreakMinutes <= 120
+            ? saved.longBreakMinutes
+            : 15,
       }
     } catch {
-      return { focusMinutes: 25, breakMinutes: 5 }
+      return { focusMinutes: 25, breakMinutes: 5, longBreakMinutes: 15 }
     }
   })
 
@@ -241,10 +312,17 @@ function App() {
   const [habitView, setHabitView] = useState('active')
   const [habitProgressRange, setHabitProgressRange] = useState('week')
   const [timerMode, setTimerMode] = useState('focus')
-  const [secondsRemaining, setSecondsRemaining] = useState(() => preferences.focusMinutes * 60)
-  const [timerSessionMinutes, setTimerSessionMinutes] = useState(preferences.focusMinutes)
+  const [secondsRemaining, setSecondsRemaining] = useState(
+    () => getTimerMinutes('focus', preferences) * 60
+  )
+  const [timerSessionMinutes, setTimerSessionMinutes] = useState(
+    () => getTimerMinutes('focus', preferences)
+  )
   const [timerRunning, setTimerRunning] = useState(false)
+  const [focusNotice, setFocusNotice] = useState('')
   const [reportRange, setReportRange] = useState('week')
+  const [reportStartDate, setReportStartDate] = useState(() => dateKey(new Date()))
+  const [reportEndDate, setReportEndDate] = useState(() => dateKey(new Date()))
   const [settingsMessage, setSettingsMessage] = useState('')
 
   useEffect(() => {
@@ -284,21 +362,44 @@ function App() {
       setTimerRunning(false)
       if (timerMode === 'focus' && !timerLoggedRef.current) {
         timerLoggedRef.current = true
+        const sessionNumber = focusHistory.length + 1
+        const nextMode = sessionNumber % 4 === 0 ? 'long-break' : 'short-break'
+        const nextMinutes = getTimerMinutes(nextMode, preferences)
+        const notice =
+          nextMode === 'long-break'
+            ? `Focus session complete. Enjoy your ${preferences.longBreakMinutes}-minute long break.`
+            : `Focus session complete. Enjoy your ${preferences.breakMinutes}-minute short break.`
+
         setFocusHistory((current) => [
           {
             id: Date.now(),
             completedAt: new Date().toISOString(),
             durationMinutes: timerSessionMinutes,
+            sessionNumber,
           },
           ...current,
         ])
-        setTimerMode('break')
-        setTimerSessionMinutes(preferences.breakMinutes)
-        setSecondsRemaining(preferences.breakMinutes * 60)
+        setTimerMode(nextMode)
+        setTimerSessionMinutes(nextMinutes)
+        setSecondsRemaining(nextMinutes * 60)
+        setFocusNotice(notice)
+        if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+          new Notification('Focus session complete', { body: notice })
+        }
       } else {
-        setTimerMode('focus')
-        setTimerSessionMinutes(preferences.focusMinutes)
-        setSecondsRemaining(preferences.focusMinutes * 60)
+        if (timerMode !== 'focus') {
+          const notice =
+            timerMode === 'long-break'
+              ? 'Long break complete. Ready to focus again?'
+              : 'Short break complete. Ready to focus again?'
+          setTimerMode('focus')
+          setTimerSessionMinutes(preferences.focusMinutes)
+          setSecondsRemaining(preferences.focusMinutes * 60)
+          setFocusNotice(notice)
+          if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+            new Notification('Break complete', { body: notice })
+          }
+        }
       }
       return undefined
     }
@@ -308,9 +409,24 @@ function App() {
       1000
     )
     return () => window.clearTimeout(timeout)
-  }, [timerMode, timerRunning, secondsRemaining, preferences, timerSessionMinutes])
+  }, [timerMode, timerRunning, secondsRemaining, preferences, timerSessionMinutes, focusHistory])
 
   const todayKey = dateKey(now)
+  const todayFocusSessions = focusHistory.filter((session) => {
+    if (!session.completedAt) return false
+    const completedAt = new Date(session.completedAt)
+    return !Number.isNaN(completedAt.getTime()) && dateKey(completedAt) === todayKey
+  })
+  const focusMinutesToday = todayFocusSessions.reduce(
+    (total, session) => total + (Number.isFinite(session.durationMinutes) ? session.durationMinutes : 0),
+    0
+  )
+  const selectedDateKey = dateKey(selectedDate)
+  const selectedDateHabits = habits.filter(
+    (habit) =>
+      !habit.archived ||
+      completed[selectedDateKey]?.includes(habit.id)
+  )
   const activeHabits = habits.filter((habit) => !habit.archived)
   const visibleHabits = habits.filter((habit) =>
     habitView === 'active' ? !habit.archived : habit.archived
@@ -532,13 +648,15 @@ function App() {
 
   function startTimer() {
     timerLoggedRef.current = false
+    setFocusNotice('')
     setTimerRunning(true)
   }
 
   function resetTimer() {
     setTimerRunning(false)
     timerLoggedRef.current = false
-    const minutes = timerMode === 'focus' ? preferences.focusMinutes : preferences.breakMinutes
+    setFocusNotice('')
+    const minutes = getTimerMinutes(timerMode, preferences)
     setTimerSessionMinutes(minutes)
     setSecondsRemaining(minutes * 60)
   }
@@ -549,7 +667,12 @@ function App() {
 
     setPreferences((current) => ({ ...current, [name]: minutes }))
     if (!timerRunning) {
-      const currentMode = timerMode === 'focus' ? 'focusMinutes' : 'breakMinutes'
+      const currentMode =
+        timerMode === 'focus'
+          ? 'focusMinutes'
+          : timerMode === 'long-break'
+            ? 'longBreakMinutes'
+            : 'breakMinutes'
       if (name === currentMode) {
         setTimerSessionMinutes(minutes)
         setSecondsRemaining(minutes * 60)
@@ -613,21 +736,32 @@ function App() {
         Object.values(data.completed).every(Array.isArray) &&
         Array.isArray(data.focusHistory) &&
         ['light', 'dark'].includes(data.theme) &&
-        Number.isInteger(data.preferences?.focusMinutes) &&
-        Number.isInteger(data.preferences?.breakMinutes)
+        ['focusMinutes', 'breakMinutes'].every(
+          (key) =>
+            Number.isInteger(data.preferences?.[key]) &&
+            data.preferences[key] >= 1 &&
+            data.preferences[key] <= 120
+        ) &&
+        (data.preferences?.longBreakMinutes === undefined ||
+          (Number.isInteger(data.preferences.longBreakMinutes) &&
+            data.preferences.longBreakMinutes >= 1 &&
+            data.preferences.longBreakMinutes <= 120))
 
       if (!valid) throw new Error('This file is not a valid Life Assistant backup.')
       if (!window.confirm('Replace all current Life Assistant data with this backup?')) return
 
+      const importedPreferences = {
+        ...data.preferences,
+        longBreakMinutes: data.preferences.longBreakMinutes || 15,
+      }
       setHabits(data.habits)
       setCompleted(data.completed)
       setTasks(data.tasks)
       setFocusHistory(data.focusHistory)
-      setPreferences(data.preferences)
+      setPreferences(importedPreferences)
       setTheme(data.theme)
       if (!timerRunning) {
-        const minutes =
-          timerMode === 'focus' ? data.preferences.focusMinutes : data.preferences.breakMinutes
+        const minutes = getTimerMinutes(timerMode, importedPreferences)
         setTimerSessionMinutes(minutes)
         setSecondsRemaining(minutes * 60)
       }
@@ -645,21 +779,16 @@ function App() {
       taskStatusFilter === 'all' ||
       (taskStatusFilter === 'active' && !task.done) ||
       (taskStatusFilter === 'completed' && task.done) ||
-      (taskStatusFilter === 'overdue' && task.dueDate && task.dueDate < todayKey && !task.done)
+      (taskStatusFilter === 'overdue' &&
+        taskDueDateKey(task.dueDate) &&
+        taskDueDateKey(task.dueDate) < todayKey &&
+        !task.done)
     const matchesPriority =
       taskPriorityFilter === 'all' ||
       (task.priority || 'medium') === taskPriorityFilter
     return matchesSearch && matchesStatus && matchesPriority
   })
 
-  const reportStart =
-    reportRange === 'week'
-      ? addDays(now, -now.getDay())
-      : new Date(now.getFullYear(), now.getMonth(), 1)
-  const reportDates = Array.from(
-    { length: reportRange === 'week' ? now.getDay() + 1 : now.getDate() },
-    (_, index) => addDays(reportStart, index)
-  )
   function completedHabitCount(key) {
     const day = completed[key] || []
     return habits.filter((habit) => day.includes(habit.id)).length
@@ -694,39 +823,133 @@ function App() {
         )
       : 0
 
-  const habitCompletionTotal = reportDates.reduce(
-    (total, date) => total + completedHabitCount(dateKey(date)),
+  const reportStartKey =
+    reportRange === 'day'
+      ? todayKey
+      : reportRange === 'week'
+        ? dateKey(addDays(now, -now.getDay()))
+        : reportRange === 'month'
+          ? dateKey(new Date(now.getFullYear(), now.getMonth(), 1))
+          : reportStartDate
+  const reportEndKey =
+    reportRange === 'custom' && reportEndDate > todayKey ? todayKey : reportRange === 'custom' ? reportEndDate : todayKey
+  const reportDates = getDateRange(reportStartKey, reportEndKey)
+  const reportRangeValid = reportDates.length > 0
+
+  function getHabitReportForDate(key) {
+    const availableHabits = habits.filter((habit) => {
+      const createdKey = habit.createdAt?.slice(0, 10)
+      const archivedKey = habit.archivedAt?.slice(0, 10)
+      return (!createdKey || createdKey <= key) && (!archivedKey || archivedKey >= key)
+    })
+    const done = completed[key] || []
+    return {
+      completed: availableHabits.filter((habit) => done.includes(habit.id)).length,
+      possible: availableHabits.length,
+    }
+  }
+
+  const dailyReportMetrics = reportDates.map((date) => {
+    const key = dateKey(date)
+    const habitMetrics = getHabitReportForDate(key)
+    const tasksCompleted = tasks.filter(
+      (task) => task.done && timestampDateKey(task.completedAt) === key
+    ).length
+    const sessions = focusHistory.filter(
+      (session) => timestampDateKey(session.completedAt) === key
+    )
+    return {
+      date,
+      key,
+      habits: habitMetrics.completed,
+      possibleHabits: habitMetrics.possible,
+      tasks: tasksCompleted,
+      focusSessions: sessions.length,
+      focusMinutes: sessions.reduce(
+        (total, session) =>
+          total + (Number.isFinite(session.durationMinutes) ? session.durationMinutes : 0),
+        0
+      ),
+    }
+  })
+  const reportMetricsByDate = new Map(
+    dailyReportMetrics.map((day) => [day.key, day])
+  )
+
+  const habitCompletionTotal = dailyReportMetrics.reduce((total, day) => total + day.habits, 0)
+  const possibleHabitCompletions = dailyReportMetrics.reduce(
+    (total, day) => total + day.possibleHabits,
     0
   )
-  const habitCompletionRate =
-    habits.length && reportDates.length
-      ? Math.round((habitCompletionTotal / (habits.length * reportDates.length)) * 100)
-      : 0
-  const taskCompletionTotal = tasks.filter((task) => {
-    if (!task.completedAt) return false
-    const completedKey = dateKey(new Date(task.completedAt))
-    return completedKey >= dateKey(reportStart) && completedKey <= todayKey
-  }).length
-  const focusMinutesTotal = focusHistory.reduce((total, session) => {
-    if (!session.completedAt || !session.durationMinutes) return total
-    const completedKey = dateKey(new Date(session.completedAt))
-    return completedKey >= dateKey(reportStart) && completedKey <= todayKey
-      ? total + session.durationMinutes
-      : total
-  }, 0)
-  const reportBars =
-    reportRange === 'week'
-      ? reportDates.map((date) => ({
-          label: date.toLocaleDateString('en', { weekday: 'short' }),
-          value: completedHabitCount(dateKey(date)),
-        }))
-      : Array.from({ length: Math.ceil(reportDates.length / 7) }, (_, index) => ({
-          label: `Week ${index + 1}`,
-          value: reportDates
-            .slice(index * 7, index * 7 + 7)
-            .reduce((total, date) => total + completedHabitCount(dateKey(date)), 0),
-        }))
-  const reportMax = Math.max(1, ...reportBars.map((bar) => bar.value))
+  const habitCompletionRate = possibleHabitCompletions
+    ? Math.round((habitCompletionTotal / possibleHabitCompletions) * 100)
+    : 0
+  const taskCompletionTotal = dailyReportMetrics.reduce((total, day) => total + day.tasks, 0)
+  const pendingTaskTotal = tasks.filter((task) => !task.done).length
+  const focusSessionsInRange = dailyReportMetrics.reduce(
+    (total, day) => total + day.focusSessions,
+    0
+  )
+  const focusMinutesTotal = dailyReportMetrics.reduce(
+    (total, day) => total + day.focusMinutes,
+    0
+  )
+  const activeHabitStreaks = activeHabits.map((habit) => ({
+    habit,
+    days: getHabitStreak(habit.id, completed, now),
+  }))
+  const habitsOnStreak = activeHabitStreaks.filter((item) => item.days > 0).length
+  const bestCurrentStreak = Math.max(0, ...activeHabitStreaks.map((item) => item.days))
+  const productiveDays = dailyReportMetrics
+    .map((day) => ({
+      ...day,
+      activityTotal: day.habits + day.tasks + day.focusSessions,
+    }))
+    .filter((day) => day.activityTotal > 0)
+    .sort((left, right) => right.activityTotal - left.activityTotal || right.key.localeCompare(left.key))
+    .slice(0, 3)
+
+  const chartGranularity =
+    reportRange === 'day' ||
+    (reportRange === 'custom' && reportDates.length <= 31)
+      ? 'day'
+      : reportRange === 'week' || reportDates.length <= 180
+        ? 'week'
+        : 'month'
+  const reportChartData = groupReportDates(
+    reportDates,
+    reportRange === 'week' ? 'day' : chartGranularity
+  ).map((group) => {
+    const days = group.dates
+      .map((date) => reportMetricsByDate.get(dateKey(date)))
+      .filter(Boolean)
+    return {
+      label:
+        reportRange === 'week'
+          ? group.dates[0].toLocaleDateString('en', { weekday: 'short' })
+          : group.label,
+      habits: days.reduce((total, day) => total + day.habits, 0),
+      tasks: days.reduce((total, day) => total + day.tasks, 0),
+      focusMinutes: days.reduce((total, day) => total + day.focusMinutes, 0),
+    }
+  })
+  const reportCharts = [
+    { title: 'Habit check-ins', key: 'habits', unit: 'check-ins', className: 'habit-chart-bar' },
+    { title: 'Tasks completed', key: 'tasks', unit: 'tasks', className: 'task-chart-bar' },
+    { title: 'Focus time', key: 'focusMinutes', unit: 'minutes', className: 'focus-chart-bar' },
+  ].map((chart) => ({
+    ...chart,
+    maximum: Math.max(1, ...reportChartData.map((item) => item[chart.key])),
+    points: reportChartData.map((item) => ({
+      label: item.label,
+      value: item[chart.key],
+    })),
+  }))
+
+  function updateReportStart(value) {
+    setReportStartDate(value)
+    if (value && reportEndDate && value > reportEndDate) setReportEndDate(value)
+  }
 
   const navigation = [
     { name: 'Dashboard', icon: '⌂' },
@@ -792,6 +1015,15 @@ function App() {
           </div>
         </header>
 
+        {focusNotice && (
+          <div className="focus-notice" role="status">
+            <span>{focusNotice}</span>
+            <button type="button" onClick={() => setFocusNotice('')} aria-label="Dismiss focus notification">
+              ×
+            </button>
+          </div>
+        )}
+
         {activePage === 'Dashboard' && (
           <>
             <section className="welcome-section">
@@ -825,7 +1057,7 @@ function App() {
                 <span>Pending tasks</span>
                 <strong>{tasks.filter((t) => !t.done).length}</strong>
                 <small>
-                  {tasks.filter((task) => task.dueDate === todayKey && !task.done).length} due today
+                  {tasks.filter((task) => taskDueDateKey(task.dueDate) === todayKey && !task.done).length} due today
                 </small>
               </div>
               <div className="stat-card">
@@ -958,7 +1190,7 @@ function App() {
                   const isSelected = key === dateKey(selectedDate)
                   const isCurrentMonth = date.getMonth() === selectedDate.getMonth()
                   const done = habits.filter((h) => completed[key]?.includes(h.id)).length
-                  const dueTasks = tasks.filter((task) => task.dueDate === key && !task.done).length
+                  const dueTasks = tasks.filter((task) => taskDueDateKey(task.dueDate) === key).length
 
                   return (
                     <button
@@ -989,31 +1221,34 @@ function App() {
             <div className="calendar-date-details">
               <div className="panel-heading">
                 <h3>Daily habits</h3>
-                <span>{activeHabits.filter((habit) => completed[dateKey(selectedDate)]?.includes(habit.id)).length} of {activeHabits.length} complete</span>
+                <span>{selectedDateHabits.filter((habit) => completed[selectedDateKey]?.includes(habit.id)).length} of {selectedDateHabits.length} complete</span>
               </div>
               <div className="habit-list">
-                {activeHabits.map((habit) => {
-                  const done = completed[dateKey(selectedDate)]?.includes(habit.id)
+                {selectedDateHabits.map((habit) => {
+                  const done = completed[selectedDateKey]?.includes(habit.id)
                   return (
                     <button
                       key={habit.id}
                       className={`habit-row ${done ? 'habit-done' : ''}`}
                       onClick={() => toggleHabit(habit.id, selectedDate)}
+                      disabled={habit.archived}
+                      title={habit.archived ? 'Archived habit history' : `Mark ${habit.name} complete`}
                     >
                       <span className="habit-emoji">{habit.icon}</span>
                       <span className="habit-name">{habit.name}</span>
                       <span className="habit-check">{done ? '✓' : ''}</span>
+                      {habit.archived && <span className="calendar-habit-archived">Archived</span>}
                     </button>
                   )
                 })}
-                {activeHabits.length === 0 && (
+                {selectedDateHabits.length === 0 && (
                   <p className="empty-state">No active habits to track on this date.</p>
                 )}
               </div>
               <div className="calendar-due-tasks">
                 <h3>Tasks due</h3>
-                {tasks.filter((task) => task.dueDate === dateKey(selectedDate)).length ? (
-                  tasks.filter((task) => task.dueDate === dateKey(selectedDate)).map((task) => (
+                {tasks.filter((task) => taskDueDateKey(task.dueDate) === selectedDateKey).length ? (
+                  tasks.filter((task) => taskDueDateKey(task.dueDate) === selectedDateKey).map((task) => (
                     <div className="calendar-task-item" key={task.id}>
                       <span className={task.done ? 'task-check task-check-done' : 'task-check'}>
                         {task.done ? '✓' : ''}
@@ -1267,29 +1502,61 @@ function App() {
         {activePage === 'Focus' && (
           <section className="panel focus-panel">
             <span className="eyebrow">STAY IN THE ZONE</span>
-            <h3>{timerMode === 'focus' ? 'Focus session' : 'Short break'}</h3>
+            <h3>
+              {timerMode === 'focus'
+                ? 'Focus session'
+                : timerMode === 'long-break'
+                  ? 'Long break'
+                  : 'Short break'}
+            </h3>
+            <p className="focus-cycle">
+              {timerMode === 'focus'
+                ? `Focus session ${(focusHistory.length % 4) + 1} of 4`
+                : `${focusHistory.length % 4 || 4} of 4 focus sessions completed`}
+            </p>
             <div className="focus-clock" role="timer" aria-live="polite">
               {String(Math.floor(secondsRemaining / 60)).padStart(2, '0')}:
               {String(secondsRemaining % 60).padStart(2, '0')}
             </div>
-            <p>{timerRunning ? 'Timer running. Stay with one thing at a time.' : 'Take one task at a time. Give it your full attention.'}</p>
+            <p>
+              {timerRunning
+                ? timerMode === 'focus'
+                  ? 'Timer running. Stay with one thing at a time.'
+                  : 'Timer running. Take a moment to recharge.'
+                : timerMode === 'focus'
+                  ? 'Focus for 25 minutes, then take a short break.'
+                  : timerMode === 'long-break'
+                    ? 'You completed four focus sessions. Enjoy a longer break.'
+                    : 'Your focus session is complete. Take a short break.'}
+            </p>
             <div className="focus-controls">
               <button className="primary-button" onClick={timerRunning ? () => setTimerRunning(false) : startTimer}>
-                {timerRunning ? 'Pause' : secondsRemaining < (timerMode === 'focus' ? preferences.focusMinutes : preferences.breakMinutes) * 60 ? 'Resume' : 'Start'}
+                {timerRunning ? 'Pause' : secondsRemaining < timerSessionMinutes * 60 ? 'Resume' : 'Start'}
               </button>
               <button className="secondary-button" onClick={resetTimer}>Reset</button>
+            </div>
+            <div className="focus-today-total">
+              <span>Today's focus time</span>
+              <strong>
+                {focusMinutesToday >= 60
+                  ? `${Math.floor(focusMinutesToday / 60)}h ${focusMinutesToday % 60}m`
+                  : `${focusMinutesToday} min`}
+              </strong>
+              <small>{todayFocusSessions.length} completed sessions</small>
             </div>
             <div className="focus-history">
               <div className="panel-heading">
                 <h3>Completed focus sessions</h3>
                 <span>{focusHistory.length} total</span>
               </div>
-              {focusHistory.slice(0, 5).length ? (
+              {focusHistory.length ? (
                 <ul>
                   {focusHistory.slice(0, 5).map((session) => (
                     <li key={session.id}>
                       <span>{new Date(session.completedAt).toLocaleString()}</span>
-                      <strong>{session.durationMinutes} min</strong>
+                      <strong>
+                        Session {session.sessionNumber || '—'} · {session.durationMinutes} min
+                      </strong>
                     </li>
                   ))}
                 </ul>
@@ -1306,45 +1573,127 @@ function App() {
               <div>
                 <span className="eyebrow">YOUR PROGRESS</span>
                 <h3>Reports & insights</h3>
+                <span className="report-period-label">
+                  {reportRange === 'custom'
+                    ? reportRangeValid
+                      ? `${reportStartDate} to ${reportEndKey}`
+                      : 'Choose a valid date range'
+                    : reportRange === 'day'
+                      ? `Today · ${todayKey}`
+                      : reportRange === 'week'
+                        ? 'This week to date'
+                        : 'This month to date'}
+                </span>
               </div>
               <div className="view-switch">
-                {['week', 'month'].map((range) => (
+                {['day', 'week', 'month', 'custom'].map((range) => (
                   <button
                     key={range}
                     className={reportRange === range ? 'selected' : ''}
                     onClick={() => setReportRange(range)}
                   >
-                    {range === 'week' ? 'This week' : 'This month'}
+                    {range === 'day'
+                      ? 'Day'
+                      : range === 'week'
+                        ? 'Week'
+                        : range === 'month'
+                          ? 'Month'
+                          : 'Custom'}
                   </button>
                 ))}
               </div>
             </div>
+            {reportRange === 'custom' && (
+              <div className="report-date-filters">
+                <label>
+                  From
+                  <input
+                    type="date"
+                    value={reportStartDate}
+                    max={todayKey}
+                    onChange={(event) => updateReportStart(event.target.value)}
+                  />
+                </label>
+                <label>
+                  To
+                  <input
+                    type="date"
+                    value={reportEndDate}
+                    min={reportStartDate}
+                    max={todayKey}
+                    onChange={(event) => setReportEndDate(event.target.value)}
+                  />
+                </label>
+              </div>
+            )}
             <div className="report-stats">
-              <div className="report-stat"><span>Habit check-ins</span><strong>{habitCompletionTotal}</strong></div>
+              <div className="report-stat"><span>Tasks completed in range</span><strong>{taskCompletionTotal}</strong></div>
+              <div className="report-stat"><span>Pending tasks now</span><strong>{pendingTaskTotal}</strong></div>
               <div className="report-stat"><span>Habit completion</span><strong>{habitCompletionRate}%</strong></div>
+              <div className="report-stat"><span>Habit check-ins</span><strong>{habitCompletionTotal}</strong></div>
+              <div className="report-stat"><span>Habits on a streak</span><strong>{habitsOnStreak}</strong></div>
+              <div className="report-stat"><span>Best current streak</span><strong>{bestCurrentStreak} days</strong></div>
+              <div className="report-stat"><span>Focus time</span><strong>{focusMinutesTotal} min</strong></div>
+              <div className="report-stat"><span>Focus sessions</span><strong>{focusSessionsInRange}</strong></div>
               <div className="report-stat"><span>Active habits</span><strong>{activeHabits.length}</strong></div>
               <div className="report-stat"><span>Archived habits</span><strong>{habits.length - activeHabits.length}</strong></div>
-              <div className="report-stat"><span>Tasks completed</span><strong>{taskCompletionTotal}</strong></div>
-              <div className="report-stat"><span>Focus minutes</span><strong>{focusMinutesTotal}</strong></div>
             </div>
-            <div className="report-chart">
-              <div className="panel-heading">
-                <h3>Habit check-ins</h3>
-                <span>{reportRange === 'week' ? 'Daily this week' : 'Weekly this month'}</span>
-              </div>
-              <div className="chart-bars">
-                {reportBars.map((bar) => (
-                  <div className="chart-column" key={bar.label}>
-                    <strong>{bar.value}</strong>
-                    <div className="chart-track">
-                      <span className="chart-bar" style={{ height: `${Math.max(3, (bar.value / reportMax) * 100)}%` }} />
-                    </div>
-                    <small>{bar.label}</small>
+            {!reportRangeValid && (
+              <p className="report-range-error">Select a start and end date, with the start on or before the end.</p>
+            )}
+            {reportCharts.map((chart) => (
+              <div className="report-chart" key={chart.key}>
+                <div className="panel-heading">
+                  <h3>{chart.title}</h3>
+                  <span>{chart.unit} · {reportRange === 'week' ? 'daily' : chartGranularity}</span>
+                </div>
+                {reportRangeValid ? (
+                  <div className={`chart-bars ${chart.points.length > 10 ? 'chart-bars-many' : ''}`}>
+                    {chart.points.map((point) => (
+                      <div className="chart-column" key={point.label}>
+                        <strong>{point.value}</strong>
+                        <div className="chart-track">
+                          <span
+                            className={`chart-bar ${chart.className}`}
+                            style={{ height: `${Math.max(point.value ? 3 : 0, (point.value / chart.maximum) * 100)}%` }}
+                          />
+                        </div>
+                        <small>{point.label}</small>
+                      </div>
+                    ))}
                   </div>
-                ))}
+                ) : (
+                  <p className="empty-state">No report data for this date range.</p>
+                )}
               </div>
-            </div>
-            <p className="report-note">Reports use saved habit history, task completion dates, and completed focus sessions.</p>
+            ))}
+            <section className="productive-days">
+              <div className="panel-heading">
+                <h3>Most productive days</h3>
+                <span>Habit, task, and focus completions</span>
+              </div>
+              {productiveDays.length ? (
+                <ol>
+                  {productiveDays.map((day) => (
+                    <li key={day.key}>
+                      <span>{day.date.toLocaleDateString('en', {
+                        weekday: 'long',
+                        month: 'short',
+                        day: 'numeric',
+                      })}</span>
+                      <span className="productive-breakdown">
+                        {day.activityTotal} activities · {day.habits} habits · {day.tasks} tasks · {day.focusSessions} sessions
+                      </span>
+                    </li>
+                  ))}
+                </ol>
+              ) : (
+                <p className="empty-state">No completed activity was recorded in this period.</p>
+              )}
+            </section>
+            <p className="report-note">
+              Pending tasks are your current open tasks. Completed task analytics use saved completion dates; older completed tasks without a date are not assigned to a period.
+            </p>
           </section>
         )}
 
@@ -1393,6 +1742,16 @@ function App() {
                     max="120"
                     value={preferences.breakMinutes}
                     onChange={(event) => updatePreference('breakMinutes', event.target.value)}
+                  />
+                </label>
+                <label>
+                  Long break duration
+                  <input
+                    type="number"
+                    min="1"
+                    max="120"
+                    value={preferences.longBreakMinutes}
+                    onChange={(event) => updatePreference('longBreakMinutes', event.target.value)}
                   />
                 </label>
               </div>

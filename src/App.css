@@ -1507,6 +1507,11 @@ button {
   font-size: 9px;
 }
 
+.calendar-habit-archived {
+  color: #9aa4b5;
+  font-size: 9px;
+}
+
 .calendar-date-details {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(220px, .75fr);
@@ -1577,6 +1582,67 @@ button {
   margin: 0;
 }
 
+.focus-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: -12px 0 20px;
+  padding: 12px 15px;
+  border: 1px solid #d9eee3;
+  border-radius: 11px;
+  background: #f3fbf7;
+  color: #368b6a;
+  font-size: 12px;
+}
+
+.focus-notice button {
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: inherit;
+  font-size: 20px;
+}
+
+.focus-notice button:hover {
+  background: #e4f4eb;
+}
+
+.focus-cycle {
+  margin-top: 8px;
+  color: #8993a7;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.focus-today-total {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  width: fit-content;
+  min-width: 190px;
+  margin: 24px auto 0;
+  padding: 13px 20px;
+  border: 1px solid #edf0f5;
+  border-radius: 12px;
+  background: #fbfcfe;
+}
+
+.focus-today-total span,
+.focus-today-total small {
+  color: #8993a7;
+  font-size: 10px;
+}
+
+.focus-today-total strong {
+  color: #26314b;
+  font-family: 'Manrope', sans-serif;
+  font-size: 20px;
+}
+
 .focus-history,
 .report-chart,
 .settings-section {
@@ -1627,6 +1693,97 @@ button {
 
 .reports-heading .view-switch {
   margin: 0;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.report-period-label {
+  display: block;
+  margin-top: 6px;
+  color: #9aa4b5;
+  font-size: 11px;
+}
+
+.report-date-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 0 0 16px;
+}
+
+.report-date-filters label {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  color: #8993a7;
+  font-size: 11px;
+}
+
+.report-date-filters input {
+  min-width: 150px;
+  height: 38px;
+  padding: 0 10px;
+  border: 1px solid #e7eaf1;
+  border-radius: 8px;
+  background: #fbfcfe;
+  color: #34405a;
+  font-size: 12px;
+}
+
+.report-range-error {
+  margin-top: 12px;
+  color: #c65f5f;
+  font-size: 12px;
+}
+
+.productive-days {
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1px solid #edf0f5;
+}
+
+.productive-days .panel-heading {
+  margin-bottom: 10px;
+}
+
+.productive-days .panel-heading h3 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.productive-days .panel-heading span {
+  color: #9aa4b5;
+  font-size: 11px;
+}
+
+.productive-days ol {
+  list-style: none;
+}
+
+.productive-days li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 0;
+  border-top: 1px solid #edf0f5;
+  color: #4b5670;
+  font-size: 12px;
+}
+
+.productive-breakdown {
+  color: #8993a7;
+  text-align: right;
+  font-size: 11px;
+}
+
+.chart-bars-many {
+  justify-content: flex-start;
+  overflow-x: auto;
+  padding-bottom: 6px;
+}
+
+.chart-bars-many .chart-column {
+  flex: 0 0 42px;
 }
 
 .report-stats {
@@ -1695,6 +1852,14 @@ button {
   min-height: 3px;
   border-radius: 7px 7px 0 0;
   background: linear-gradient(180deg, #8b79df, #6479d3);
+}
+
+.task-chart-bar {
+  background: linear-gradient(180deg, #73c9a4, #42a980);
+}
+
+.focus-chart-bar {
+  background: linear-gradient(180deg, #f3bb76, #d98e3e);
 }
 
 .chart-column small {
@@ -1791,6 +1956,7 @@ button {
 :root[data-theme='dark'] .habit-row,
 :root[data-theme='dark'] .habit-manage-card,
 :root[data-theme='dark'] .habit-progress-panel,
+:root[data-theme='dark'] .focus-today-total,
 :root[data-theme='dark'] .calendar-due-tasks,
 :root[data-theme='dark'] .report-stat {
   background: #202638;
@@ -1811,7 +1977,9 @@ button {
 :root[data-theme='dark'] .calendar-due-tasks h3,
 :root[data-theme='dark'] .report-stat strong,
 :root[data-theme='dark'] .settings-section h3,
-:root[data-theme='dark'] .focus-history li strong {
+:root[data-theme='dark'] .focus-history li strong,
+:root[data-theme='dark'] .focus-today-total strong,
+:root[data-theme='dark'] .productive-days li {
   color: #e4e9f2;
 }
 
@@ -1826,6 +1994,7 @@ button {
 :root[data-theme='dark'] .task-compose select,
 :root[data-theme='dark'] .task-toolbar input,
 :root[data-theme='dark'] .task-toolbar select,
+:root[data-theme='dark'] .report-date-filters input,
 :root[data-theme='dark'] .task-edit-input,
 :root[data-theme='dark'] .task-edit-select,
 :root[data-theme='dark'] .task-edit-date,
@@ -1860,6 +2029,8 @@ button {
 :root[data-theme='dark'] .calendar-date-details .panel-heading span,
 :root[data-theme='dark'] .selected-date-info strong,
 :root[data-theme='dark'] .task-meta,
+:root[data-theme='dark'] .report-period-label,
+:root[data-theme='dark'] .productive-breakdown,
 :root[data-theme='dark'] .focus-history li,
 :root[data-theme='dark'] .report-stat span {
   color: #a9b3c5;
@@ -1872,7 +2043,10 @@ button {
 
 :root[data-theme='dark'] .calendar-date-details,
 :root[data-theme='dark'] .focus-history,
+:root[data-theme='dark'] .focus-today-total,
 :root[data-theme='dark'] .report-chart,
+:root[data-theme='dark'] .productive-days,
+:root[data-theme='dark'] .productive-days li,
 :root[data-theme='dark'] .settings-section,
 :root[data-theme='dark'] .habit-history-row,
 :root[data-theme='dark'] .habit-progress-panel,
@@ -1908,6 +2082,12 @@ button {
   background: #303950;
 }
 
+:root[data-theme='dark'] .focus-notice {
+  border-color: #315746;
+  background: #20372f;
+  color: #a4dfc0;
+}
+
 @media (max-width: 700px) {
   .stats-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1929,6 +2109,11 @@ button {
   .task-toolbar select {
     flex: 1;
     min-width: 0;
+  }
+
+  .day-task-activity {
+    padding: 2px 3px;
+    font-size: 7px;
   }
 
   .task-edit-form {
@@ -1992,11 +2177,42 @@ button {
     flex-direction: column;
   }
 
+  .reports-heading .view-switch {
+    justify-content: flex-start;
+  }
+
+  .report-date-filters label,
+  .report-date-filters input {
+    width: 100%;
+  }
+
+  .productive-days li {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .productive-breakdown {
+    text-align: left;
+  }
+
   .chart-bars {
     gap: 5px;
   }
 
   .chart-column {
     font-size: 9px;
+  }
+
+  .focus-clock {
+    font-size: 54px;
+  }
+
+  .focus-history li {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .focus-notice {
+    margin-top: -6px;
   }
 }
