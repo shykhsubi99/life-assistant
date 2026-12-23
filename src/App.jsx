@@ -238,6 +238,8 @@ function App() {
   const [editingHabitId, setEditingHabitId] = useState(null)
   const [draftHabitName, setDraftHabitName] = useState('')
   const [draftHabitIcon, setDraftHabitIcon] = useState('')
+  const [habitView, setHabitView] = useState('active')
+  const [habitProgressRange, setHabitProgressRange] = useState('week')
   const [timerMode, setTimerMode] = useState('focus')
   const [secondsRemaining, setSecondsRemaining] = useState(() => preferences.focusMinutes * 60)
   const [timerSessionMinutes, setTimerSessionMinutes] = useState(preferences.focusMinutes)
@@ -309,12 +311,16 @@ function App() {
   }, [timerMode, timerRunning, secondsRemaining, preferences, timerSessionMinutes])
 
   const todayKey = dateKey(now)
-  const todayCompleted = habits.filter(
+  const activeHabits = habits.filter((habit) => !habit.archived)
+  const visibleHabits = habits.filter((habit) =>
+    habitView === 'active' ? !habit.archived : habit.archived
+  )
+  const todayCompleted = activeHabits.filter(
     (habit) => completed[todayKey]?.includes(habit.id)
   ).length
 
-  const progress = habits.length
-    ? Math.round((todayCompleted / habits.length) * 100)
+  const progress = activeHabits.length
+    ? Math.round((todayCompleted / activeHabits.length) * 100)
     : 0
 
   const monthName = selectedDate.toLocaleString('en', {
@@ -471,7 +477,13 @@ function App() {
 
     setHabits((current) => [
       ...current,
-      { id: Date.now(), name, icon: newHabitIcon.trim() || '✦' },
+      {
+        id: Date.now(),
+        name,
+        icon: newHabitIcon.trim() || '✦',
+        archived: false,
+        createdAt: todayKey,
+      },
     ])
     setNewHabitName('')
     setNewHabitIcon('✦')
@@ -501,6 +513,21 @@ function App() {
   function deleteHabit(habitId) {
     if (!window.confirm('Delete this habit? Its completion history will remain saved.')) return
     setHabits((current) => current.filter((habit) => habit.id !== habitId))
+  }
+
+  function setHabitArchived(habitId, archived) {
+    setHabits((current) =>
+      current.map((habit) =>
+        habit.id === habitId
+          ? {
+              ...habit,
+              archived,
+              archivedAt: archived ? todayKey : null,
+            }
+          : habit
+      )
+    )
+    if (editingHabitId === habitId) setEditingHabitId(null)
   }
 
   function startTimer() {
@@ -638,6 +665,35 @@ function App() {
     return habits.filter((habit) => day.includes(habit.id)).length
   }
 
+  const habitProgressStart =
+    habitProgressRange === 'week'
+      ? addDays(now, -now.getDay())
+      : new Date(now.getFullYear(), now.getMonth(), 1)
+  const habitProgressDates = Array.from(
+    { length: habitProgressRange === 'week' ? 7 : now.getDate() },
+    (_, index) => addDays(habitProgressStart, index)
+  )
+  const habitProgressBars =
+    habitProgressRange === 'week'
+      ? habitProgressDates.map((date) => ({
+          label: date.toLocaleDateString('en', { weekday: 'short' }),
+          value: completedHabitCount(dateKey(date)),
+        }))
+      : Array.from({ length: Math.ceil(habitProgressDates.length / 7) }, (_, index) => ({
+          label: `Week ${index + 1}`,
+          value: habitProgressDates
+            .slice(index * 7, index * 7 + 7)
+            .reduce((total, date) => total + completedHabitCount(dateKey(date)), 0),
+        }))
+  const habitProgressTotal = habitProgressBars.reduce((total, bar) => total + bar.value, 0)
+  const habitProgressMax = Math.max(1, ...habitProgressBars.map((bar) => bar.value))
+  const habitProgressRate =
+    habits.length && habitProgressDates.length
+      ? Math.round(
+          (habitProgressTotal / (habits.length * habitProgressDates.length)) * 100
+        )
+      : 0
+
   const habitCompletionTotal = reportDates.reduce(
     (total, date) => total + completedHabitCount(dateKey(date)),
     0
@@ -756,7 +812,7 @@ function App() {
                 <span className="stat-icon purple">✦</span>
                 <span>Today's progress</span>
                 <strong>{progress}%</strong>
-                <small>{todayCompleted} of {habits.length} habits completed</small>
+                <small>{todayCompleted} of {activeHabits.length} active habits completed</small>
               </div>
               <div className="stat-card">
                 <span className="stat-icon green">✓</span>
@@ -797,7 +853,7 @@ function App() {
                 </div>
 
                 <div className="habit-list">
-                  {habits.map((habit) => {
+                  {activeHabits.map((habit) => {
                     const done = completed[todayKey]?.includes(habit.id)
                     return (
                       <button
@@ -811,6 +867,9 @@ function App() {
                       </button>
                     )
                   })}
+                  {activeHabits.length === 0 && (
+                    <p className="empty-state">No active habits. Add or restore a habit to begin.</p>
+                  )}
                 </div>
               </div>
 
@@ -930,10 +989,10 @@ function App() {
             <div className="calendar-date-details">
               <div className="panel-heading">
                 <h3>Daily habits</h3>
-                <span>{habits.filter((habit) => completed[dateKey(selectedDate)]?.includes(habit.id)).length} of {habits.length} complete</span>
+                <span>{activeHabits.filter((habit) => completed[dateKey(selectedDate)]?.includes(habit.id)).length} of {activeHabits.length} complete</span>
               </div>
               <div className="habit-list">
-                {habits.map((habit) => {
+                {activeHabits.map((habit) => {
                   const done = completed[dateKey(selectedDate)]?.includes(habit.id)
                   return (
                     <button
@@ -947,6 +1006,9 @@ function App() {
                     </button>
                   )
                 })}
+                {activeHabits.length === 0 && (
+                  <p className="empty-state">No active habits to track on this date.</p>
+                )}
               </div>
               <div className="calendar-due-tasks">
                 <h3>Tasks due</h3>
@@ -1057,6 +1119,20 @@ function App() {
                 <h3>Manage habits</h3>
                 <span className="task-count">Track today and review your last 7 days</span>
               </div>
+              <div className="view-switch habit-view-switch">
+                <button
+                  className={habitView === 'active' ? 'selected' : ''}
+                  onClick={() => setHabitView('active')}
+                >
+                  Active ({activeHabits.length})
+                </button>
+                <button
+                  className={habitView === 'archived' ? 'selected' : ''}
+                  onClick={() => setHabitView('archived')}
+                >
+                  Archived ({habits.length - activeHabits.length})
+                </button>
+              </div>
             </div>
             <form className="habit-compose" onSubmit={addHabit}>
               <input
@@ -1073,8 +1149,38 @@ function App() {
               />
               <button className="primary-button" type="submit">Add habit</button>
             </form>
+            <section className="habit-progress-panel">
+              <div className="panel-heading">
+                <div>
+                  <h3>{habitProgressRange === 'week' ? 'Weekly progress' : 'Monthly progress'}</h3>
+                  <span>{habitProgressTotal} saved check-ins · {habitProgressRate}% of possible completions</span>
+                </div>
+                <div className="view-switch">
+                  {['week', 'month'].map((range) => (
+                    <button
+                      key={range}
+                      className={habitProgressRange === range ? 'selected' : ''}
+                      onClick={() => setHabitProgressRange(range)}
+                    >
+                      {range === 'week' ? 'Week' : 'Month'}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="habit-progress-bars">
+                {habitProgressBars.map((bar) => (
+                  <div className="habit-progress-column" key={bar.label}>
+                    <strong>{bar.value}</strong>
+                    <div className="habit-progress-track">
+                      <span style={{ height: `${Math.max(3, (bar.value / habitProgressMax) * 100)}%` }} />
+                    </div>
+                    <small>{bar.label}</small>
+                  </div>
+                ))}
+              </div>
+            </section>
             <div className="habit-manage-list">
-              {habits.map((habit) => (
+              {visibleHabits.map((habit) => (
                 <div className="habit-manage-card" key={habit.id}>
                   <div className="habit-manage-heading">
                     {editingHabitId === habit.id ? (
@@ -1107,18 +1213,27 @@ function App() {
                         <span className="habit-emoji">{habit.icon}</span>
                         <strong className="habit-manage-name">{habit.name}</strong>
                         <button className="text-button" onClick={() => startHabitEdit(habit)}>Edit</button>
+                        {habit.archived ? (
+                          <button className="text-button" onClick={() => setHabitArchived(habit.id, false)}>Restore</button>
+                        ) : (
+                          <button className="text-button" onClick={() => setHabitArchived(habit.id, true)}>Archive</button>
+                        )}
                         <button className="text-button danger-text" onClick={() => deleteHabit(habit.id)}>Delete</button>
                       </>
                     )}
                   </div>
                   <div className="habit-manage-meta">
                     <span>{getHabitStreak(habit.id, completed, now)} day streak</span>
-                    <button
-                      className={`habit-today-toggle ${completed[todayKey]?.includes(habit.id) ? 'is-complete' : ''}`}
-                      onClick={() => toggleHabit(habit.id, now)}
-                    >
-                      {completed[todayKey]?.includes(habit.id) ? 'Completed today ✓' : 'Mark complete today'}
-                    </button>
+                    {habit.archived ? (
+                      <span className="habit-archived-label">Archived · history retained</span>
+                    ) : (
+                      <button
+                        className={`habit-today-toggle ${completed[todayKey]?.includes(habit.id) ? 'is-complete' : ''}`}
+                        onClick={() => toggleHabit(habit.id, now)}
+                      >
+                        {completed[todayKey]?.includes(habit.id) ? 'Completed today ✓' : 'Mark complete today'}
+                      </button>
+                    )}
                   </div>
                   <div className="habit-history-row">
                     <span className="habit-history-label">Last 7 days</span>
@@ -1138,7 +1253,13 @@ function App() {
                   </div>
                 </div>
               ))}
-              {habits.length === 0 && <p className="empty-state">Add a habit to start tracking your routine.</p>}
+              {visibleHabits.length === 0 && (
+                <p className="empty-state">
+                  {habitView === 'active'
+                    ? 'No active habits. Add a habit or restore one from your archive.'
+                    : 'No archived habits.'}
+                </p>
+              )}
             </div>
           </section>
         )}
@@ -1201,6 +1322,8 @@ function App() {
             <div className="report-stats">
               <div className="report-stat"><span>Habit check-ins</span><strong>{habitCompletionTotal}</strong></div>
               <div className="report-stat"><span>Habit completion</span><strong>{habitCompletionRate}%</strong></div>
+              <div className="report-stat"><span>Active habits</span><strong>{activeHabits.length}</strong></div>
+              <div className="report-stat"><span>Archived habits</span><strong>{habits.length - activeHabits.length}</strong></div>
               <div className="report-stat"><span>Tasks completed</span><strong>{taskCompletionTotal}</strong></div>
               <div className="report-stat"><span>Focus minutes</span><strong>{focusMinutesTotal}</strong></div>
             </div>

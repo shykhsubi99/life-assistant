@@ -1294,6 +1294,87 @@ button {
   gap: 11px;
 }
 
+.habit-view-switch {
+  margin: 0;
+  flex-shrink: 0;
+}
+
+.habit-progress-panel {
+  margin-bottom: 20px;
+  padding: 15px;
+  border: 1px solid #edf0f5;
+  border-radius: 12px;
+  background: #fbfcfe;
+}
+
+.habit-progress-panel .panel-heading {
+  margin-bottom: 12px;
+}
+
+.habit-progress-panel .panel-heading h3 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.habit-progress-panel .panel-heading span {
+  display: block;
+  margin-top: 5px;
+  color: #9aa4b5;
+  font-size: 10px;
+}
+
+.habit-progress-panel .view-switch {
+  margin: 0;
+}
+
+.habit-progress-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  min-height: 130px;
+}
+
+.habit-progress-column {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  height: 118px;
+  color: #8993a7;
+  font-size: 10px;
+}
+
+.habit-progress-column > strong {
+  color: #6679d7;
+}
+
+.habit-progress-track {
+  width: min(30px, 75%);
+  flex: 1;
+  display: flex;
+  align-items: flex-end;
+  overflow: hidden;
+  border-radius: 6px;
+  background: #f0f2f8;
+}
+
+.habit-progress-track span {
+  width: 100%;
+  min-height: 3px;
+  border-radius: 6px 6px 0 0;
+  background: linear-gradient(180deg, #8b79df, #6479d3);
+}
+
+.habit-progress-column small {
+  white-space: nowrap;
+}
+
+.habit-archived-label {
+  color: #9aa4b5;
+  font-size: 11px;
+}
+
 .habit-manage-card {
   padding: 14px;
   border: 1px solid #edf0f5;
@@ -1550,7 +1631,7 @@ button {
 
 .report-stats {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
   gap: 10px;
 }
 
@@ -1709,6 +1790,7 @@ button {
 :root[data-theme='dark'] .task-row,
 :root[data-theme='dark'] .habit-row,
 :root[data-theme='dark'] .habit-manage-card,
+:root[data-theme='dark'] .habit-progress-panel,
 :root[data-theme='dark'] .calendar-due-tasks,
 :root[data-theme='dark'] .report-stat {
   background: #202638;
@@ -1793,6 +1875,7 @@ button {
 :root[data-theme='dark'] .report-chart,
 :root[data-theme='dark'] .settings-section,
 :root[data-theme='dark'] .habit-history-row,
+:root[data-theme='dark'] .habit-progress-panel,
 :root[data-theme='dark'] .calendar-task-item,
 :root[data-theme='dark'] .focus-history li {
   border-color: #323b51;
@@ -1820,7 +1903,8 @@ button {
 }
 
 :root[data-theme='dark'] .chart-track,
-:root[data-theme='dark'] .habit-history-day strong {
+:root[data-theme='dark'] .habit-history-day strong,
+:root[data-theme='dark'] .habit-progress-track {
   background: #303950;
 }
 
@@ -1865,6 +1949,27 @@ button {
 
   .habit-manage-heading {
     flex-wrap: wrap;
+  }
+
+  .habit-view-switch {
+    max-width: 100%;
+  }
+
+  .habit-history-row {
+    flex-wrap: wrap;
+  }
+
+  .habit-history-days {
+    gap: 5px;
+  }
+
+  .habit-progress-panel .panel-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .habit-progress-panel .view-switch {
+    align-self: flex-start;
   }
 
   .habit-edit-form {
