@@ -1,6 +1,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import './App.css'
+import { useAuth } from './context/useAuth.js'
 
 const initialHabits = [
   { id: 1, name: 'Morning Exercise', icon: '🏃' },
@@ -333,6 +334,7 @@ function TaskRow({ task, todayKey, onToggle, onEdit, onDelete }) {
 }
 
 function App() {
+  const { user, logout } = useAuth()
   const weekScrollRef = useRef(null)
   const fileInputRef = useRef(null)
   const timerLoggedRef = useRef(false)
@@ -1129,9 +1131,11 @@ function App() {
         </nav>
 
         <div className="sidebar-bottom">
-          <div className="profile-avatar">S</div>
+          <div className="profile-avatar">
+            {user?.name?.trim()?.charAt(0).toUpperCase() || 'S'}
+          </div>
           <div>
-            <strong>My Workspace</strong>
+            <strong>{user?.name || 'My Workspace'}</strong>
             <span>Personal account</span>
           </div>
         </div>
@@ -1152,7 +1156,16 @@ function App() {
           <div className="topbar-right">
             <span className="status-dot" />
             <span>Personal workspace</span>
-            <div className="top-avatar">S</div>
+            <div className="top-avatar">
+              {user?.name?.trim()?.charAt(0).toUpperCase() || 'S'}
+            </div>
+            <button
+              type="button"
+              className="text-button auth-logout-button"
+              onClick={logout}
+            >
+              Log out
+            </button>
           </div>
         </header>
 
