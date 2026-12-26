@@ -1,9 +1,9 @@
-import App from '../App.jsx'
 import AuthScreen from './AuthScreen.jsx'
+import UserWorkspace from './UserWorkspace.jsx'
 import { useAuth } from '../context/useAuth.js'
 
 function Application() {
-  const { status } = useAuth()
+  const { status, user } = useAuth()
 
   if (status === 'checking') {
     return (
@@ -13,7 +13,7 @@ function Application() {
     )
   }
 
-  return status === 'authenticated' ? <App /> : <AuthScreen />
+  return status === 'authenticated' ? <UserWorkspace key={user.id} /> : <AuthScreen />
 }
 
 export default Application

@@ -1,121 +1,107 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  ApiError,
-  AUTH_EXPIRED_EVENT,
-  clearAccessToken,
-  hasAccessToken,
-  setAccessToken,
-} from '../services/apiClient.js'
-import { authService } from '../services/authService.js'
+  createUserWithEmailAndPassword,
+  onAuthStateChanged,
+  signInWithEmailAndPassword,
+  signOut,
+  updateProfile,
+} from 'firebase/auth'
+import { waitForPendingWrites } from 'firebase/firestore'
+import { auth, db, isFirebaseConfigured } from '../services/firebase.js'
 import { AuthContext } from './authContext.js'
 
-async function requestCurrentUser() {
-  const response = await authService.getCurrentUser()
-  if (!response?.user) {
-    throw new ApiError('The API did not return an authenticated user.', 502)
-  }
-  return response.user
+const errorMessages = {
+  'auth/email-already-in-use': 'An account with this email already exists. Please sign in.',
+  'auth/invalid-credential': 'Invalid email or password.',
+  'auth/invalid-email': 'Enter a valid email address.',
+  'auth/network-request-failed': 'Network problem. Check your internet connection.',
+  'auth/operation-not-allowed': 'Email/password sign-in is not enabled in Firebase.',
+  'auth/too-many-requests': 'Too many attempts. Please wait and try again.',
+  'auth/weak-password': 'Choose a stronger password (at least 8 characters).',
+  'auth/unauthorized-domain': 'This website is not an authorized domain in Firebase.',
 }
+
+const toError = (error) =>
+  new Error(errorMessages[error.code] || `Unable to authenticate (${error.code || 'unknown'}).`)
+
+const toUser = (account) => ({
+  id: account.uid,
+  name: account.displayName || '',
+  email: account.email,
+})
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null)
-  const [status, setStatus] = useState(() =>
-    hasAccessToken() ? 'checking' : 'unauthenticated'
+  const [status, setStatus] = useState(isFirebaseConfigured ? 'checking' : 'unauthenticated')
+  const [error, setError] = useState(
+    isFirebaseConfigured ? null : new Error('Firebase is not configured. See docs/FIREBASE_SETUP.md.')
   )
-  const [error, setError] = useState(null)
+  // Keeps the listener quiet until a new account has its display name.
+  const authenticating = useRef(false)
 
-  const logout = useCallback(() => {
-    clearAccessToken()
-    setUser(null)
-    setStatus('unauthenticated')
-    setError(null)
+  const showAccount = useCallback((account) => {
+    setUser(account ? toUser(account) : null)
+    setStatus(account ? 'authenticated' : 'unauthenticated')
   }, [])
 
-  const clearError = useCallback(() => setError(null), [])
+  useEffect(() => {
+    if (!auth) return undefined
+    return onAuthStateChanged(auth, (account) => {
+      if (!authenticating.current) showAccount(account)
+    })
+  }, [showAccount])
 
-  const validateSession = useCallback(async () => {
-    if (!hasAccessToken()) return null
-
-    try {
-      const currentUser = await requestCurrentUser()
-      setUser(currentUser)
-      setStatus('authenticated')
+  const establishSession = useCallback(
+    async (authenticate) => {
+      if (!auth) return
+      authenticating.current = true
+      setStatus('authenticating')
       setError(null)
-      return currentUser
-    } catch (validationError) {
-      logout()
-      setError(validationError)
-      return null
-    }
-  }, [logout])
-
-  const establishSession = useCallback(async (authenticate) => {
-    setStatus('authenticating')
-    setError(null)
-
-    try {
-      const response = await authenticate()
-      if (!response?.accessToken) {
-        throw new ApiError('The API did not return an access token.', 502)
+      try {
+        await authenticate()
+        showAccount(auth.currentUser)
+      } catch (authenticationError) {
+        showAccount(auth.currentUser)
+        throw toError(authenticationError)
+      } finally {
+        authenticating.current = false
       }
-
-      setAccessToken(response.accessToken)
-      const currentUser = await requestCurrentUser()
-      setUser(currentUser)
-      setStatus('authenticated')
-      return currentUser
-    } catch (authenticationError) {
-      logout()
-      setError(authenticationError)
-      throw authenticationError
-    }
-  }, [logout])
+    },
+    [showAccount]
+  )
 
   const register = useCallback(
-    (credentials) => establishSession(() => authService.register(credentials)),
+    ({ name, email, password }) =>
+      establishSession(async () => {
+        const { user: account } = await createUserWithEmailAndPassword(auth, email, password)
+        await updateProfile(account, { displayName: name })
+      }),
     [establishSession]
   )
 
   const login = useCallback(
-    (credentials) => establishSession(() => authService.login(credentials)),
+    ({ email, password }) =>
+      establishSession(() => signInWithEmailAndPassword(auth, email, password)),
     [establishSession]
   )
 
-  useEffect(() => {
-    if (!hasAccessToken()) return undefined
+  const logout = useCallback(async () => {
+    if (!auth) return
+    // Give unsent changes a moment to reach the server before signing out.
+    await Promise.race([
+      waitForPendingWrites(db),
+      new Promise((resolve) => setTimeout(resolve, 3000)),
+    ])
+    await signOut(auth)
+  }, [])
 
-    let active = true
-    requestCurrentUser().then(
-      (currentUser) => {
-        if (!active) return
-        setUser(currentUser)
-        setStatus('authenticated')
-      },
-      (validationError) => {
-        if (!active) return
-        logout()
-        setError(validationError)
-      }
-    )
-
-    return () => {
-      active = false
-    }
-  }, [logout])
-
-  useEffect(() => {
-    function handleExpiredSession() {
-      logout()
-      setError(new ApiError('Your session has expired. Please sign in again.', 401))
-    }
-
-    window.addEventListener(AUTH_EXPIRED_EVENT, handleExpiredSession)
-    return () => window.removeEventListener(AUTH_EXPIRED_EVENT, handleExpiredSession)
-  }, [logout])
+  const clearError = useCallback(() => {
+    if (isFirebaseConfigured) setError(null)
+  }, [])
 
   const value = useMemo(
-    () => ({ user, status, error, register, login, logout, validateSession, clearError }),
-    [user, status, error, register, login, logout, validateSession, clearError]
+    () => ({ user, status, error, register, login, logout, clearError }),
+    [user, status, error, register, login, logout, clearError]
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

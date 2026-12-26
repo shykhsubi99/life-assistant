@@ -2,29 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import './App.css'
 import { useAuth } from './context/useAuth.js'
-
-const initialHabits = [
-  { id: 1, name: 'Morning Exercise', icon: '🏃' },
-  { id: 2, name: 'Reading', icon: '📚' },
-  { id: 3, name: 'Prayer', icon: '🤲' },
-  { id: 4, name: 'Deep Work', icon: '🎯' },
-  { id: 5, name: 'Meditation', icon: '🧘' },
-]
-
-const defaultPreferences = {
-  focusMinutes: 25,
-  breakMinutes: 5,
-  longBreakMinutes: 15,
-}
-
-const appStorageKeys = [
-  'lifeAssistantHabits',
-  'lifeAssistantCompleted',
-  'lifeAssistantTasks',
-  'lifeAssistantFocusSessions',
-  'lifeAssistantPreferences',
-  'lifeAssistantTheme',
-]
+import { defaultPreferences } from './services/userData.js'
 
 const dateKey = (date) =>
   `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
@@ -333,79 +311,18 @@ function TaskRow({ task, todayKey, onToggle, onEdit, onDelete }) {
   )
 }
 
-function App() {
-  const { user, logout } = useAuth()
+function App({ initialData, onDataChange, onClearData, onLogout }) {
+  const { user } = useAuth()
   const weekScrollRef = useRef(null)
   const fileInputRef = useRef(null)
   const timerLoggedRef = useRef(false)
 
-  const [habits, setHabits] = useState(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem('lifeAssistantHabits'))
-      return Array.isArray(saved) ? saved : initialHabits
-    } catch {
-      return initialHabits
-    }
-  })
-
-  const [completed, setCompleted] = useState(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem('lifeAssistantCompleted'))
-      return saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : {}
-    } catch {
-      return {}
-    }
-  })
-
-  const [tasks, setTasks] = useState(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem('lifeAssistantTasks'))
-      return Array.isArray(saved) ? saved : []
-    } catch {
-      return []
-    }
-  })
-
-  const [focusHistory, setFocusHistory] = useState(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem('lifeAssistantFocusSessions'))
-      return Array.isArray(saved) ? saved : []
-    } catch {
-      return []
-    }
-  })
-
-  const [preferences, setPreferences] = useState(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem('lifeAssistantPreferences')) || {}
-      return {
-        focusMinutes:
-          Number.isInteger(saved.focusMinutes) && saved.focusMinutes >= 1 && saved.focusMinutes <= 120
-            ? saved.focusMinutes
-            : 25,
-        breakMinutes:
-          Number.isInteger(saved.breakMinutes) && saved.breakMinutes >= 1 && saved.breakMinutes <= 120
-            ? saved.breakMinutes
-            : 5,
-        longBreakMinutes:
-          Number.isInteger(saved.longBreakMinutes) &&
-          saved.longBreakMinutes >= 1 &&
-          saved.longBreakMinutes <= 120
-            ? saved.longBreakMinutes
-            : 15,
-      }
-    } catch {
-      return { focusMinutes: 25, breakMinutes: 5, longBreakMinutes: 15 }
-    }
-  })
-
-  const [theme, setTheme] = useState(() => {
-    try {
-      return localStorage.getItem('lifeAssistantTheme') === 'dark' ? 'dark' : 'light'
-    } catch {
-      return 'light'
-    }
-  })
+  const [habits, setHabits] = useState(initialData.habits)
+  const [completed, setCompleted] = useState(initialData.completed)
+  const [tasks, setTasks] = useState(initialData.tasks)
+  const [focusHistory, setFocusHistory] = useState(initialData.focusHistory)
+  const [preferences, setPreferences] = useState(initialData.preferences)
+  const [theme, setTheme] = useState(initialData.theme)
 
   const [now, setNow] = useState(() => new Date())
   const [activePage, setActivePage] = useState('Dashboard')
@@ -439,27 +356,10 @@ function App() {
   const [settingsMessage, setSettingsMessage] = useState('')
 
   useEffect(() => {
-    localStorage.setItem('lifeAssistantHabits', JSON.stringify(habits))
-  }, [habits])
+    onDataChange({ habits, completed, tasks, focusHistory, preferences, theme })
+  }, [habits, completed, tasks, focusHistory, preferences, theme, onDataChange])
 
   useEffect(() => {
-    localStorage.setItem('lifeAssistantCompleted', JSON.stringify(completed))
-  }, [completed])
-
-  useEffect(() => {
-    localStorage.setItem('lifeAssistantTasks', JSON.stringify(tasks))
-  }, [tasks])
-
-  useEffect(() => {
-    localStorage.setItem('lifeAssistantFocusSessions', JSON.stringify(focusHistory))
-  }, [focusHistory])
-
-  useEffect(() => {
-    localStorage.setItem('lifeAssistantPreferences', JSON.stringify(preferences))
-  }, [preferences])
-
-  useEffect(() => {
-    localStorage.setItem('lifeAssistantTheme', theme)
     document.documentElement.dataset.theme = theme
   }, [theme])
 
@@ -880,7 +780,7 @@ function App() {
     }
 
     try {
-      appStorageKeys.forEach((key) => localStorage.removeItem(key))
+      onClearData()
       setHabits([])
       setCompleted({})
       setTasks([])
@@ -1162,7 +1062,7 @@ function App() {
             <button
               type="button"
               className="text-button auth-logout-button"
-              onClick={logout}
+              onClick={onLogout}
             >
               Log out
             </button>
